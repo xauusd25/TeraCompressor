@@ -31,25 +31,46 @@ $Branch     = if ($env:TERA_BRANCH) { $env:TERA_BRANCH } else { "main" }
 $InstallDir = Join-Path $env:LOCALAPPDATA "TeraCompressor"
 $BinDir     = Join-Path $InstallDir "bin"
 
-function Write-Ok   ($m) { Write-Host "  [+] $m" -ForegroundColor Green }
-function Write-Info ($m) { Write-Host "  [*] $m" -ForegroundColor Cyan }
-function Write-Warn ($m) { Write-Host "  [!] $m" -ForegroundColor Yellow }
-function Write-Fail ($m) { Write-Host "`n  [x] $m`n" -ForegroundColor Red; exit 1 }
+$script:Step = 0
+$script:TotalSteps = 5
+
+function Clear-Terminal {
+    if ([Console]::IsOutputRedirected) { return }
+    if ($env:WT_SESSION) {
+        $esc = [char]27
+        [Console]::Write("${esc}[3J${esc}[2J${esc}[H")
+    } else {
+        Clear-Host
+    }
+}
+
+function Write-Warn ($m) { Write-Host "Warning: $m" }
+function Write-Fail ($m) { Write-Host "Error: $m"; exit 1 }
 
 function Show-Banner {
+    Write-Host "████████╗███████╗██████╗  █████╗"
+    Write-Host "╚══██╔══╝██╔════╝██╔══██╗██╔══██╗"
+    Write-Host "   ██║   █████╗  ██████╔╝███████║"
+    Write-Host "   ██║   ██╔══╝  ██╔══██╗██╔══██║"
+    Write-Host "   ██║   ███████╗██║  ██║██║  ██║"
+    Write-Host "   ╚══╝   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝"
+    Write-Host "TeraCompressor installer"
     Write-Host ""
-    Write-Host "   ████████╗███████╗██████╗  █████╗ " -ForegroundColor Cyan
-    Write-Host "   ╚══██╔══╝██╔════╝██╔══██╗██╔══██╗" -ForegroundColor Cyan
-    Write-Host "      ██║   █████╗  ██████╔╝███████║" -ForegroundColor Cyan
-    Write-Host "      ██║   ██╔══╝  ██╔══██╗██╔══██║" -ForegroundColor Cyan
-    Write-Host "      ██║   ███████╗██║  ██║██║  ██║" -ForegroundColor Cyan
-    Write-Host "      ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝" -ForegroundColor Cyan
-    Write-Host ""
-    Write-Host "            COMPRESSOR" -ForegroundColor White
-    Write-Host ""
-    Write-Host "  HEVC video compressor, powered by ffmpeg" -ForegroundColor DarkGray
-    Write-Host "  github.com/$Repo" -ForegroundColor DarkGray
-    Write-Host ""
+}
+
+function Invoke-InstallerStep ($label, [scriptblock]$action) {
+    $script:Step++
+    $before = [math]::Floor(($script:Step - 1) * 100 / $script:TotalSteps)
+    $after = [math]::Floor($script:Step * 100 / $script:TotalSteps)
+    try {
+        Write-Progress -Activity "Installing TeraCompressor" -Status $label -PercentComplete $before
+        $result = & $action
+        Write-Progress -Activity "Installing TeraCompressor" -Status $label -PercentComplete $after
+        return $result
+    } catch {
+        Write-Progress -Activity "Installing TeraCompressor" -Completed
+        throw
+    }
 }
 
 function Test-Command($name) {
@@ -70,35 +91,27 @@ function Get-Python {
 
 function Install-Ffmpeg {
     if (Test-Command "winget") {
-        Write-Info "Installing ffmpeg via winget (this can take a minute)..."
-        & winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements | Out-Null
+        & winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements *> $null
+        if ($LASTEXITCODE -ne 0) { throw "winget could not install ffmpeg (exit code $LASTEXITCODE)" }
         return
     }
     if (Test-Command "choco") {
-        Write-Info "Installing ffmpeg via choco..."
-        & choco install ffmpeg -y | Out-Null
+        & choco install ffmpeg -y *> $null
+        if ($LASTEXITCODE -ne 0) { throw "choco could not install ffmpeg (exit code $LASTEXITCODE)" }
         return
     }
-    Write-Warn "Neither winget nor choco is available - install ffmpeg manually:"
-    Write-Host "      https://www.gyan.dev/ffmpeg/builds/ (download, unzip, add the bin\ folder to PATH)"
+    $script:NeedFfmpegManual = $true
 }
 
 function Step-System {
-    Write-Info "install dir   : $InstallDir"
-    Write-Info "launcher dir  : $BinDir"
-
     $python = Get-Python
     if (-not $python) {
         Write-Fail "Python 3 was not found. Install it from https://python.org (check 'Add to PATH') and re-run this script."
     }
-    Write-Info "python        : $python"
     $script:PythonCmd = $python
 
     if (-not $NoFfmpeg -and -not (Test-Command "ffmpeg")) {
-        Write-Warn "ffmpeg not found on PATH."
         Install-Ffmpeg
-    } else {
-        Write-Ok "ffmpeg found"
     }
 }
 
@@ -112,8 +125,13 @@ function Step-FetchSource {
     } else {
         $url = "https://github.com/$Repo/archive/refs/heads/$Branch.zip"
         $zip = Join-Path $tmp "src.zip"
-        Write-Info "Downloading source ($Branch)..."
-        Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+        $oldProgressPreference = $ProgressPreference
+        $ProgressPreference = "SilentlyContinue"
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+        } finally {
+            $ProgressPreference = $oldProgressPreference
+        }
         Expand-Archive -Path $zip -DestinationPath $tmp -Force
         $extracted = Get-ChildItem $tmp -Directory | Where-Object { $_.Name -like "TeraCompressor-*" } | Select-Object -First 1
         Copy-Item (Join-Path $extracted.FullName "tera_compressor") $tmp -Recurse
@@ -145,9 +163,6 @@ function Step-Path {
     if ($userPath -notlike "*$BinDir*") {
         [Environment]::SetEnvironmentVariable("Path", "$userPath;$BinDir", "User")
         $env:Path = "$env:Path;$BinDir"
-        Write-Info "Added $BinDir to your user PATH (open a new terminal to pick it up)"
-    } else {
-        Write-Info "$BinDir already on PATH"
     }
 }
 
@@ -158,33 +173,39 @@ function Step-Verify {
 }
 
 function Install-Tera {
+    Clear-Terminal
     Show-Banner
-    Write-Host "[1/5] Checking system" -ForegroundColor Cyan
-    Step-System
-    Write-Host "`n[2/5] Fetching source" -ForegroundColor Cyan
-    Step-FetchSource
-    Write-Ok "source copied to $InstallDir"
-    Write-Host "`n[3/5] Installing launcher" -ForegroundColor Cyan
-    Step-WriteLauncher
-    Write-Ok "tera.cmd created"
-    Write-Host "`n[4/5] Updating PATH" -ForegroundColor Cyan
-    Step-Path
-    Write-Host "`n[5/5] Verifying" -ForegroundColor Cyan
-    $version = Step-Verify
-    Write-Ok "$version"
+    $script:Step = 0
+    $script:NeedFfmpegManual = $false
+
+    Invoke-InstallerStep "Checking system" { Step-System } | Out-Null
+    Invoke-InstallerStep "Downloading source" { Step-FetchSource } | Out-Null
+    Invoke-InstallerStep "Creating the tera command" { Step-WriteLauncher } | Out-Null
+    Invoke-InstallerStep "Updating PATH" { Step-Path } | Out-Null
+    $version = Invoke-InstallerStep "Verifying installation" { Step-Verify }
+    Write-Progress -Activity "Installing TeraCompressor" -Completed
 
     Write-Host ""
-    Write-Host "  Usage" -ForegroundColor White
-    Write-Host "    tera                          # interactive: asks for path, out dir, level"
-    Write-Host "    tera -i clip.mp4 -l 1 -y      # Recommended, no prompts"
-    Write-Host "    tera -i clip.mp4 -l 4 --crf 26 --preset fast --audio copy -y"
-    Write-Host "    tera --help"
+    Write-Host "Platform: Windows"
+    Write-Host "Install directory: $InstallDir"
+    Write-Host "Command directory: $BinDir"
+    Write-Host "TeraCompressor installed ($version)"
+    if ($script:NeedFfmpegManual) {
+        Write-Warn "Neither winget nor choco is available. Install ffmpeg manually:"
+        Write-Host "  https://www.gyan.dev/ffmpeg/builds/ (download, unzip, add the bin folder to PATH)"
+    }
     Write-Host ""
-    Write-Host "  Open a NEW terminal window so the PATH change takes effect." -ForegroundColor Yellow
+    Write-Host "Usage:"
+    Write-Host "  tera                          # interactive"
+    Write-Host "  tera -i clip.mp4 -l 1 -y      # recommended settings"
+    Write-Host "  tera -i clip.mp4 -l 4 --crf 26 --preset fast --audio copy -y"
+    Write-Host "  tera --help"
     Write-Host ""
+    Write-Host "Open a new terminal window so the PATH change takes effect."
 }
 
 function Uninstall-Tera {
+    Clear-Terminal
     Show-Banner
     if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -192,7 +213,8 @@ function Uninstall-Tera {
         $parts = $userPath -split ";" | Where-Object { $_ -and $_ -ne $BinDir }
         [Environment]::SetEnvironmentVariable("Path", ($parts -join ";"), "User")
     }
-    Write-Ok "TeraCompressor removed"
+    Write-Host "TeraCompressor removed."
 }
 
 if ($Uninstall) { Uninstall-Tera } else { Install-Tera }
+
