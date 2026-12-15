@@ -158,6 +158,10 @@ installer.sh   Linux / macOS / Termux installer
 install.ps1    Windows installer
 ```
 
+## 🙏 Credits
+
+- [ffmpeg](https://ffmpeg.org/) — Bro, the whole Tool Based on this Package. So you can consider a Donation to FfMpeg..!! 
+
 ## License
 
 [MIT](LICENSE) © 2026 xauusd25
