@@ -20,106 +20,21 @@ TARBALL_URL="https://github.com/${REPO}/archive/refs/heads/${BRANCH}.tar.gz"
 ACTION="install"
 SKIP_FFMPEG=0
 
-# ── colors ────────────────────────────────────────────────────────────────────
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
-  RED=$'\033[0;31m'; GREEN=$'\033[0;32m'; YELLOW=$'\033[0;33m'
-  CYAN=$'\033[0;36m'; BOLD=$'\033[1m'; DIM=$'\033[2m'; RST=$'\033[0m'
-else
-  RED=""; GREEN=""; YELLOW=""; CYAN=""; BOLD=""; DIM=""; RST=""
-fi
+# ── plain output ──────────────────────────────────────────────────────────────
+info() { printf '%s\n' "$1"; }
+warn() { printf 'Warning: %s\n' "$1" >&2; }
+fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 
-COLS="$(tput cols 2>/dev/null || echo 80)"
-case "$COLS" in ''|*[!0-9]*) COLS=80 ;; esac
-
-LOG="$(mktemp)"
-cleanup() {
-  [ -t 1 ] && printf '\033[?25h'
-  rm -f "$LOG"
-}
-trap cleanup EXIT
-[ -t 1 ] && printf '\033[?25l'
-
-# ── ui helpers ────────────────────────────────────────────────────────────────
-# Bash's ${#string} counts bytes, not characters, under a non-UTF-8 locale
-# (common on minimal/Termux/POSIX-locale shells) - that would miscenter any
-# line with multi-byte box-drawing glyphs. Measure with python3 instead,
-# which we require anyway, so centering is correct regardless of locale.
-strwidth() {
-  if command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import sys; print(len(sys.argv[1]))' "$1"
-  else
-    printf '%s' "$1" | wc -m
-  fi
-}
-
-center() { # center "plain text" ["colored text"]
-  local plain="$1" colored="${2:-$1}" pad width
-  width="$(strwidth "$plain")"
-  case "$width" in ''|*[!0-9]*) width=${#plain} ;; esac
-  pad=$(( (COLS - width) / 2 ))
-  if [ "$pad" -lt 0 ]; then pad=0; fi
-  printf '%*s%s\n' "$pad" "" "$colored"
-}
-
-banner() {
-  echo
-  if [ "$COLS" -ge 40 ]; then
-    local line
-    while IFS= read -r line; do
-      center "$line" "${CYAN}${BOLD}${line}${RST}"
-    done <<'LOGO'
-████████╗███████╗██████╗  █████╗
-╚══██╔══╝██╔════╝██╔══██╗██╔══██╗
-   ██║   █████╗  ██████╔╝███████║
-   ██║   ██╔══╝  ██╔══██╗██╔══██║
-   ██║   ███████╗██║  ██║██║  ██║
-   ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝
-LOGO
-  else
-    center "══ TERA ══" "${CYAN}${BOLD}══ TERA ══${RST}"
-  fi
-  echo
-  center "COMPRESSOR" "${BOLD}COMPRESSOR${RST}"
-  echo
-  center "HEVC video compressor, powered by ffmpeg" "${DIM}HEVC video compressor, powered by ffmpeg${RST}"
-  center "github.com/${REPO}" "${DIM}github.com/${REPO}${RST}"
-  echo
-}
-
-TOTAL=5
-STEP=0
-step() {
-  STEP=$((STEP + 1))
-  local width=20 filled=$((STEP * 20 / TOTAL)) bar="" i
-  for ((i = 0; i < width; i++)); do
-    if [ "$i" -lt "$filled" ]; then bar+="█"; else bar+="░"; fi
-  done
-  printf '\n%s[%s]%s %d/%d  %s%s%s\n' "$CYAN" "$bar" "$RST" "$STEP" "$TOTAL" "$BOLD" "$1" "$RST"
-}
-
-info() { printf '  %s•%s %s\n' "$CYAN" "$RST" "$1"; }
-warn() { printf '  %s!%s %s\n' "$YELLOW" "$RST" "$1"; }
-fail() { printf '\n  %s✘%s %s\n\n' "$RED" "$RST" "$1" >&2; exit 1; }
-
-SPIN=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 run_step() { # run_step "message" command args...
-  local msg="$1" pid i=0 rc=0
+  local msg="$1" rc=0
   shift
-  "$@" >>"$LOG" 2>&1 &
-  pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    printf '\r  %s%s%s %s' "$CYAN" "${SPIN[i % 10]}" "$RST" "$msg"
-    i=$((i + 1))
-    sleep 0.08
-  done
-  wait "$pid" || rc=$?
-  if [ "$rc" -eq 0 ]; then
-    printf '\r\033[K  %s✔%s %s\n' "$GREEN" "$RST" "$msg"
+  printf '%s... ' "$msg"
+  if "$@" >/dev/null; then
+    printf 'done\n'
   else
-    printf '\r\033[K  %s✘%s %s\n' "$RED" "$RST" "$msg"
-    echo "${DIM}── last log lines ──${RST}" >&2
-    tail -n 15 "$LOG" >&2 || true
-    exit 1
+    rc=$?
+    printf 'failed\n' >&2
+    return "$rc"
   fi
 }
 
@@ -184,9 +99,9 @@ pm_install() {
 # ── steps ─────────────────────────────────────────────────────────────────────
 check_system() {
   detect_platform
-  info "platform      : ${BOLD}${PLATFORM}${RST}${PM:+ (${PM})}"
-  info "install dir   : ${INSTALL_DIR}"
-  info "launcher dir  : ${BIN_DIR}"
+  info "Platform: ${PLATFORM}${PM:+ (${PM})}"
+  info "Install directory: ${INSTALL_DIR}"
+  info "Command directory: ${BIN_DIR}"
 }
 
 ensure_deps() {
@@ -199,7 +114,7 @@ ensure_deps() {
   fi
 
   if [ "${#missing[@]}" -eq 0 ]; then
-    printf '  %s✔%s python3, curl, tar, ffmpeg present\n' "$GREEN" "$RST"
+    info 'Required dependencies are already installed.'
     return
   fi
 
@@ -252,40 +167,39 @@ path_hint() {
     *":$BIN_DIR:"*) return ;;
   esac
   echo
-  warn "${BIN_DIR} is not in your PATH. Add it with:"
-  printf '      %sexport PATH="%s:$PATH"%s\n' "$BOLD" "$BIN_DIR" "$RST"
-  printf '    (put that line in ~/.bashrc or ~/.zshrc to make it permanent)\n'
+  warn "${BIN_DIR} is not in your PATH. Add this line to ~/.bashrc or ~/.zshrc:"
+  printf '  export PATH="%s:$PATH"\n' "$BIN_DIR"
 }
 
 do_install() {
-  banner
-  step "Checking system";       check_system
-  step "Checking dependencies"; ensure_deps
-  step "Downloading TeraCompressor"; run_step "Fetching source (${BRANCH})" fetch_source
-  step "Installing launcher";   run_step "Creating the tera command" write_launcher
-  step "Verifying";             run_step "Running tera --version" verify
+  printf 'Installing TeraCompressor\n\n'
+  check_system
+  ensure_deps
+  run_step "Downloading source (${BRANCH})" fetch_source
+  run_step "Creating the tera command" write_launcher
+  run_step "Verifying installation" verify
 
   echo
-  printf '  %s✔ TeraCompressor installed%s  (%s)\n' "$GREEN$BOLD" "$RST" "$("$BIN_DIR/tera" --version)"
+  printf 'TeraCompressor installed (%s)\n' "$("$BIN_DIR/tera" --version)"
   path_hint
   if ! command -v ffmpeg >/dev/null 2>&1; then
     echo
     warn "ffmpeg still not found on PATH - tera will tell you this each run until it is."
   fi
   echo
-  printf '  %sUsage%s\n' "$BOLD" "$RST"
-  printf '    tera                          %s# interactive: asks for path, out dir, level%s\n' "$DIM" "$RST"
-  printf '    tera -i clip.mp4 -l 1 -y      %s# Recommended, no prompts%s\n' "$DIM" "$RST"
-  printf '    tera -i clip.mp4 -l 4 --crf 26 --preset fast --audio copy -y\n'
-  printf '    tera --help\n\n'
+  printf 'Usage:\n'
+  printf '  tera                          # interactive\n'
+  printf '  tera -i clip.mp4 -l 1 -y      # recommended settings\n'
+  printf '  tera -i clip.mp4 -l 4 --crf 26 --preset fast --audio copy -y\n'
+  printf '  tera --help\n\n'
 }
 
 do_uninstall() {
-  banner
   detect_platform
+  printf 'Removing TeraCompressor...\n'
   rm -rf "$INSTALL_DIR"
   rm -f "$BIN_DIR/tera"
-  printf '  %s✔ TeraCompressor removed%s\n\n' "$GREEN$BOLD" "$RST"
+  printf 'TeraCompressor removed.\n'
 }
 
 # ── main ──────────────────────────────────────────────────────────────────────
@@ -299,3 +213,4 @@ for arg in "$@"; do
 done
 
 if [ "$ACTION" = "uninstall" ]; then do_uninstall; else do_install; fi
+
