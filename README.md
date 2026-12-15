@@ -160,7 +160,7 @@ install.ps1    Windows installer
 
 ## 🙏 Credits
 
-- [ffmpeg](https://ffmpeg.org/) — Bro, the whole Tool Based on this Package. So you can consider a Donation to FfMpeg..!! 
+- [ffmpeg](https://ffmpeg.org/) — Bro, the whole Tool Based on this Package. So you can consider a Donation to [ffmpeg](https://ffmpeg.org/donations.html)
 
 ## License
 
