@@ -36,23 +36,45 @@ LOGO
   printf 'TeraCompressor installer\n\n'
 }
 
+clear_terminal() {
+  if [ -t 1 ]; then
+    printf '\033[3J\033[2J\033[H'
+  fi
+}
+
 info() { printf '%s\n' "$1"; }
 warn() { printf 'Warning: %s\n' "$1" >&2; }
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 
-run_step() { # run_step "message" command args...
-  local msg="$1" rc=0 width=20 filled bar='' i
-  shift
-  STEP=$((STEP + 1))
-  filled=$((STEP * width / TOTAL))
+render_progress() {
+  local percent="$1" msg="$2" width=20 filled bar='' i
+  filled=$((percent * width / 100))
   for ((i = 0; i < width; i++)); do
     if [ "$i" -lt "$filled" ]; then bar+='#'; else bar+='-'; fi
   done
+  printf '\r\033[K[%s] %3d%%  %s' "$bar" "$percent" "$msg"
+}
+
+run_step() { # run_step "message" command args...
+  local msg="$1" rc=0
+  shift
+  if [ -t 1 ]; then
+    render_progress "$((STEP * 100 / TOTAL))" "$msg"
+  else
+    printf '%s... ' "$msg"
+  fi
+
   if "$@" >/dev/null; then
-    printf '[%s] %3d%%  %s\n' "$bar" "$((STEP * 100 / TOTAL))" "$msg"
+    STEP=$((STEP + 1))
+    if [ -t 1 ]; then
+      render_progress "$((STEP * 100 / TOTAL))" "$msg"
+    else
+      printf 'done\n'
+    fi
   else
     rc=$?
-    printf '[%s] %3d%%  %s (failed)\n' "$bar" "$((STEP * 100 / TOTAL))" "$msg" >&2
+    if [ -t 1 ]; then printf '\n' >&2; fi
+    printf '%s (failed)\n' "$msg" >&2
     return "$rc"
   fi
 }
@@ -187,17 +209,18 @@ path_hint() {
 }
 
 do_install() {
+  clear_terminal
   banner
   run_step "Checking system" check_system
-  printf 'Platform: %s%s\n' "$PLATFORM" "${PM:+ ($PM)}"
-  printf 'Install directory: %s\n' "$INSTALL_DIR"
-  printf 'Command directory: %s\n\n' "$BIN_DIR"
   run_step "Checking dependencies" ensure_deps
   run_step "Downloading source" fetch_source
   run_step "Creating the tera command" write_launcher
   run_step "Verifying installation" verify
+  if [ -t 1 ]; then printf '\n'; fi
 
-  echo
+  printf 'Platform: %s%s\n' "$PLATFORM" "${PM:+ ($PM)}"
+  printf 'Install directory: %s\n' "$INSTALL_DIR"
+  printf 'Command directory: %s\n\n' "$BIN_DIR"
   printf 'TeraCompressor installed (%s)\n' "$("$BIN_DIR/tera" --version)"
   path_hint
   if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -213,6 +236,7 @@ do_install() {
 }
 
 do_uninstall() {
+  clear_terminal
   banner
   detect_platform
   printf 'Removing TeraCompressor...\n'
