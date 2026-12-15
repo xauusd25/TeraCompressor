@@ -49,7 +49,7 @@ class Ui:
         return f"\033[{code}m{text}\033[0m" if self.c else text
 
     def banner(self) -> None:
-        print(self._p(BANNER, "36;1"))
+        print(self._p(BANNER, "37;1"))
         print(self._p(f"  HEVC video compressor, powered by ffmpeg  (v{__version__})", "2"))
         print()
 
@@ -329,4 +329,5 @@ def main(argv: Optional[list] = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
