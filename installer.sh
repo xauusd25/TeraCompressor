@@ -21,19 +21,38 @@ ACTION="install"
 SKIP_FFMPEG=0
 
 # ── plain output ──────────────────────────────────────────────────────────────
+TOTAL=5
+STEP=0
+
+banner() {
+  cat <<'LOGO'
+████████╗███████╗██████╗  █████╗
+╚══██╔══╝██╔════╝██╔══██╗██╔══██╗
+   ██║   █████╗  ██████╔╝███████║
+   ██║   ██╔══╝  ██╔══██╗██╔══██║
+   ██║   ███████╗██║  ██║██║  ██║
+   ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝
+LOGO
+  printf 'TeraCompressor installer\n\n'
+}
+
 info() { printf '%s\n' "$1"; }
 warn() { printf 'Warning: %s\n' "$1" >&2; }
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 
 run_step() { # run_step "message" command args...
-  local msg="$1" rc=0
+  local msg="$1" rc=0 width=20 filled bar='' i
   shift
-  printf '%s... ' "$msg"
+  STEP=$((STEP + 1))
+  filled=$((STEP * width / TOTAL))
+  for ((i = 0; i < width; i++)); do
+    if [ "$i" -lt "$filled" ]; then bar+='#'; else bar+='-'; fi
+  done
   if "$@" >/dev/null; then
-    printf 'done\n'
+    printf '[%s] %3d%%  %s\n' "$bar" "$((STEP * 100 / TOTAL))" "$msg"
   else
     rc=$?
-    printf 'failed\n' >&2
+    printf '[%s] %3d%%  %s (failed)\n' "$bar" "$((STEP * 100 / TOTAL))" "$msg" >&2
     return "$rc"
   fi
 }
@@ -99,9 +118,6 @@ pm_install() {
 # ── steps ─────────────────────────────────────────────────────────────────────
 check_system() {
   detect_platform
-  info "Platform: ${PLATFORM}${PM:+ (${PM})}"
-  info "Install directory: ${INSTALL_DIR}"
-  info "Command directory: ${BIN_DIR}"
 }
 
 ensure_deps() {
@@ -114,7 +130,6 @@ ensure_deps() {
   fi
 
   if [ "${#missing[@]}" -eq 0 ]; then
-    info 'Required dependencies are already installed.'
     return
   fi
 
@@ -127,7 +142,7 @@ ensure_deps() {
     fail "Need root or sudo to install: ${missing[*]}"
   fi
 
-  run_step "Installing ${missing[*]}" pm_install "${missing[@]}"
+  pm_install "${missing[@]}" >/dev/null
 }
 
 fetch_source() {
@@ -172,10 +187,13 @@ path_hint() {
 }
 
 do_install() {
-  printf 'Installing TeraCompressor\n\n'
-  check_system
-  ensure_deps
-  run_step "Downloading source (${BRANCH})" fetch_source
+  banner
+  run_step "Checking system" check_system
+  printf 'Platform: %s%s\n' "$PLATFORM" "${PM:+ ($PM)}"
+  printf 'Install directory: %s\n' "$INSTALL_DIR"
+  printf 'Command directory: %s\n\n' "$BIN_DIR"
+  run_step "Checking dependencies" ensure_deps
+  run_step "Downloading source" fetch_source
   run_step "Creating the tera command" write_launcher
   run_step "Verifying installation" verify
 
@@ -195,6 +213,7 @@ do_install() {
 }
 
 do_uninstall() {
+  banner
   detect_platform
   printf 'Removing TeraCompressor...\n'
   rm -rf "$INSTALL_DIR"
