@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tera-compressor"
+dynamic = ["version"]
+description = "Interactive ffmpeg-based HEVC (H.265) video compressor"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+authors = [{ name = "xauusd25" }]
+keywords = ["ffmpeg", "hevc", "h265", "video", "compression", "cli"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/xauusd25/TeraCompressor"
+Issues = "https://github.com/xauusd25/TeraCompressor/issues"
+
+[project.scripts]
+tera = "tera_compressor.cli:main"
+
+[tool.setuptools]
+packages = ["tera_compressor"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tera_compressor.__version__" }
