@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# never commit media
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
