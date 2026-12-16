@@ -38,9 +38,11 @@ LOGO
 }
 
 clear_terminal() {
-  if [ -t 1 ]; then
-    printf '\033[3J\033[2J\033[H'
+  [ -t 1 ] || return 0
+  if command -v clear >/dev/null 2>&1 && clear; then
+    return 0
   fi
+  printf '\033[3J\033[2J\033[H'
 }
 
 info() { printf '%s\n' "$1"; }

@@ -40,11 +40,10 @@ $script:TotalSteps = 5
 
 function Clear-Terminal {
     if ([Console]::IsOutputRedirected) { return }
+    Clear-Host
     if ($env:WT_SESSION) {
         $esc = [char]27
         [Console]::Write("${esc}[3J${esc}[2J${esc}[H")
-    } else {
-        Clear-Host
     }
 }
 
