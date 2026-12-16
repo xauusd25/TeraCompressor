@@ -13,6 +13,9 @@
 .EXAMPLE
     ./install.ps1 -Uninstall
 
+.PARAMETER Update
+    Update TeraCompressor.
+
 .PARAMETER Uninstall
     Remove TeraCompressor instead of installing it.
 
@@ -22,6 +25,7 @@
 [CmdletBinding()]
 param(
     [switch]$Uninstall,
+    [switch]$Update,
     [switch]$NoFfmpeg
 )
 
@@ -214,6 +218,16 @@ function Uninstall-Tera {
         [Environment]::SetEnvironmentVariable("Path", ($parts -join ";"), "User")
     }
     Write-Host "TeraCompressor removed."
+}
+
+if (-not $Uninstall -and -not $Update -and (Test-Path (Join-Path $BinDir "tera.cmd"))) {
+    Write-Host "TeraCompressor is already installed."
+    $choice = Read-Host "Choose an action: [1] Update  [2] Uninstall  [3] Exit"
+    switch ($choice) {
+        '2' { $Uninstall = $true }
+        '3' { return }
+        default { $Update = $true }
+    }
 }
 
 if ($Uninstall) { Uninstall-Tera } else { Install-Tera }
