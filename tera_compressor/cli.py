@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import os
 import shlex
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
@@ -38,6 +40,26 @@ BANNER = r"""
 
 def _color_enabled(stream) -> bool:
     return hasattr(stream, "isatty") and stream.isatty() and "NO_COLOR" not in os.environ
+
+
+def clear_terminal() -> None:
+    if not sys.stdout.isatty():
+        return
+
+    command = "cls" if os.name == "nt" else "clear"
+    executable = shutil.which(command)
+    if executable:
+        try:
+            result = subprocess.run(
+                [executable], stdout=sys.stdout, stderr=subprocess.DEVNULL, check=False
+            )
+            if result.returncode == 0:
+                return
+        except OSError:
+            pass
+
+    sys.stdout.write("\033[3J\033[2J\033[H")
+    sys.stdout.flush()
 
 
 class Ui:
@@ -198,8 +220,7 @@ def human_size(n: int) -> str:
 
 def run_interactive(args: argparse.Namespace, ui: Ui) -> int:
     if sys.stdout.isatty():
-        sys.stdout.write("\033[3J\033[2J\033[H")
-        sys.stdout.flush()
+        clear_terminal()
         ui.banner()
 
     input_path = prompt_input_path(ui, args.input)
