@@ -165,6 +165,12 @@ check_system() {
   detect_platform
 }
 
+setup_storage() {
+  if [ "$PLATFORM" = "termux" ] && [ ! -d "$HOME/storage/downloads" ]; then
+    termux-setup-storage || warn "run 'termux-setup-storage' manually"
+  fi
+}
+
 ensure_deps() {
   local missing=() need
   for need in python3 curl tar; do
@@ -235,6 +241,7 @@ do_install() {
   clear_terminal
   banner
   run_step "Checking system" check_system
+  setup_storage
   run_step "Checking dependencies" ensure_deps
   run_step "Downloading source" fetch_source
   run_step "Creating the tera command" write_launcher

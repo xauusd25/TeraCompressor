@@ -27,6 +27,9 @@ progress bar and a before/after size report.
 curl -fsSL https://raw.githubusercontent.com/xauusd25/TeraCompressor/main/installer.sh | bash
 ```
 
+On Termux, videos are saved to `~/storage/downloads/TeraVideo/` (your phone's Download folder).
+If storage access isn't set up yet, run `termux-setup-storage` and tap Allow.
+
 **Windows (PowerShell):**
 
 ```powershell
