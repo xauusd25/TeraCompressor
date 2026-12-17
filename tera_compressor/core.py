@@ -23,7 +23,10 @@ VIDEO_EXTENSIONS = {
     ".flv", ".3gp", ".mpg", ".mpeg",
 }
 
-DEFAULT_OUTDIR = Path.home() / "Downloads" / "TeraVideo"
+IS_TERMUX = "com.termux" in os.environ.get("PREFIX", "")
+# Termux: ~/storage/downloads is the phone's shared Download folder.
+DOWNLOADS = Path.home() / ("storage/downloads" if IS_TERMUX else "Downloads")
+DEFAULT_OUTDIR = DOWNLOADS / "TeraVideo"
 
 TIME_RE = re.compile(r"time=(\d+):(\d\d):(\d\d)\.(\d+)")
 
@@ -101,6 +104,10 @@ def custom_level(crf: int, preset: str, audio_codec: str,
 
 
 def resolve_output_path(input_path: Path, out_dir: Path) -> Path:
+    if IS_TERMUX and out_dir == DEFAULT_OUTDIR and not DOWNLOADS.is_dir():
+        raise FileNotFoundError(
+            "Storage access is not set up. Run 'termux-setup-storage', "
+            "tap Allow, then try again.")
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = input_path.stem
     candidate = out_dir / f"{stem}_HEVC.mp4"
