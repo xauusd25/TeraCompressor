@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 - 2026-12-17
+
+- Movie Mode for `.mkv` files: keeps all audio and subtitle tracks, output stays MKV.
+- New `--movie` flag for scripting.
+
 ## 1.5.0 - 2026-12-17
 
 - Output is tagged `hvc1`, so Apple devices can play it.

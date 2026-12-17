@@ -118,6 +118,12 @@ tera -i clip.mp4 -l 4 --crf 24 --preset fast --audio aac --audio-bitrate 96k -y
 
 Omit `-l`/`--input` and `tera` falls back to the interactive prompts for whatever's missing.
 
+## Movie Mode
+
+For `.mkv` input, `tera` asks whether it is a movie or multi-audio file. Answer `y` to
+re-encode only the video and copy all audio tracks, subtitles and fonts into an MKV.
+Answer `n` for a normal MP4. When scripting, use `--movie`.
+
 ## Compression levels
 
 | # | Name | Command it runs |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import shlex
 import shutil
@@ -128,25 +129,26 @@ def prompt_output_dir(ui: Ui, initial: Optional[str] = None) -> Path:
     return Path(clean_path(raw))
 
 
-def prompt_level(ui: Ui, initial: Optional[str] = None) -> Level:
+def prompt_level(ui: Ui, initial: Optional[str] = None, movie: bool = False) -> Level:
     print()
     ui.heading("Compression Level:")
-    print(f"  1. Recommended        ({LEVELS['1'].describe()})")
-    print(f"  2. Minimal Compression ({LEVELS['2'].describe()})")
-    print(f"  3. Max Compression    ({LEVELS['3'].describe()})")
+    shown = {k: as_movie(v) if movie else v for k, v in LEVELS.items()}
+    print(f"  1. Recommended        ({shown['1'].describe()})")
+    print(f"  2. Minimal Compression ({shown['2'].describe()})")
+    print(f"  3. Max Compression    ({shown['3'].describe()})")
     print("  4. Custom")
     while True:
         choice = initial if initial is not None else input("Choice [1-4]: ")
         initial = None
         choice = choice.strip()
         if choice in LEVELS:
-            return LEVELS[choice]
+            return shown[choice]
         if choice == "4":
-            return prompt_custom_level(ui)
+            return prompt_custom_level(ui, movie)
         ui.warn("Enter 1, 2, 3 or 4.")
 
 
-def prompt_custom_level(ui: Ui) -> Level:
+def prompt_custom_level(ui: Ui, movie: bool = False) -> Level:
     while True:
         try:
             crf = validate_crf(input("CRF Level: "))
@@ -159,6 +161,8 @@ def prompt_custom_level(ui: Ui) -> Level:
             break
         except ValueError as exc:
             ui.warn(str(exc))
+    if movie:
+        return as_movie(custom_level(crf, preset, "copy", None))
     audio_codec = input("Audio(c:a): ").strip() or "copy"
     audio_bitrate = None
     if audio_codec.lower() != "copy":
@@ -172,6 +176,22 @@ def confirm(ui: Ui, prompt: str, default_yes: bool = True) -> bool:
     if not answer:
         return default_yes
     return answer in ("y", "yes")
+
+
+def prompt_movie_mode(ui: Ui) -> bool:
+    while True:
+        answer = input("Is this a Movie or a Multi-Audio Video File? (y/n): ").strip().lower()
+        if answer in ("y", "yes"):
+            ui.ok("Entered in Movie Mode...")
+            return True
+        if answer in ("n", "no"):
+            ui.info("Skipped Movie Mode...")
+            return False
+        ui.warn("Enter y or n.")
+
+
+def as_movie(level: Level) -> Level:
+    return dataclasses.replace(level, audio_codec="copy", audio_bitrate=None, movie=True)
 
 
 # ------------------------------------------------------------------ progress
@@ -225,7 +245,13 @@ def run_interactive(args: argparse.Namespace, ui: Ui) -> int:
 
     input_path = prompt_input_path(ui, args.input)
     out_dir = prompt_output_dir(ui, args.outdir)
-    level = prompt_level(ui, args.level)
+    movie = args.movie
+    if (not movie and input_path.suffix.lower() == ".mkv"
+            and not args.yes and sys.stdin.isatty()):
+        movie = prompt_movie_mode(ui)
+    level = prompt_level(ui, args.level, movie)
+    if movie:
+        level = as_movie(level)
 
     try:
         ffmpeg = find_tool("ffmpeg", "TERA_FFMPEG")
@@ -233,7 +259,7 @@ def run_interactive(args: argparse.Namespace, ui: Ui) -> int:
     except ToolNotFound as exc:
         raise CliError(str(exc)) from exc
 
-    output_path = resolve_output_path(input_path, out_dir)
+    output_path = resolve_output_path(input_path, out_dir, ".mkv" if level.movie else ".mp4")
     cmd = build_command(ffmpeg, input_path, output_path, level)
 
     print()
@@ -289,6 +315,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--preset", metavar="NAME", help="custom: x265 preset")
     p.add_argument("--audio", metavar="CODEC", help="custom: audio codec, or 'copy'")
     p.add_argument("--audio-bitrate", metavar="RATE", help="custom: audio bitrate (e.g. 128k)")
+    p.add_argument("--movie", action="store_true",
+                   help="keep all audio/subtitle tracks, output MKV")
     p.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
     return p
 
@@ -321,7 +349,9 @@ def main(argv: Optional[list] = None) -> int:
             out_dir = Path(clean_path(args.outdir)) if args.outdir else DEFAULT_OUTDIR
             ffmpeg = find_tool("ffmpeg", "TERA_FFMPEG")
             ffprobe = find_tool("ffprobe", "TERA_FFPROBE")
-            output_path = resolve_output_path(input_path, out_dir)
+            if args.movie:
+                level = as_movie(level)
+            output_path = resolve_output_path(input_path, out_dir, ".mkv" if level.movie else ".mp4")
             duration = probe_duration(ffprobe, input_path)
             bar = ProgressBar(ui)
             ui.info(f"Compressing with {level.label}...")

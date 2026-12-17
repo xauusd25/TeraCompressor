@@ -63,6 +63,7 @@ class Level:
     preset: str
     audio_codec: str = "aac"
     audio_bitrate: Optional[str] = "128k"
+    movie: bool = False  # keep every track, output MKV
 
     def describe(self) -> str:
         audio = self.audio_codec if self.audio_codec == "copy" else (
@@ -103,23 +104,28 @@ def custom_level(crf: int, preset: str, audio_codec: str,
                  audio_codec=codec, audio_bitrate=bitrate)
 
 
-def resolve_output_path(input_path: Path, out_dir: Path) -> Path:
+def resolve_output_path(input_path: Path, out_dir: Path, ext: str = ".mp4") -> Path:
     if IS_TERMUX and out_dir == DEFAULT_OUTDIR and not DOWNLOADS.is_dir():
         raise FileNotFoundError(
             "Storage access is not set up. Run 'termux-setup-storage', "
             "tap Allow, then try again.")
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = input_path.stem
-    candidate = out_dir / f"{stem}_HEVC.mp4"
+    candidate = out_dir / f"{stem}_HEVC{ext}"
     i = 2
     while candidate.exists():
-        candidate = out_dir / f"{stem}_HEVC_{i}.mp4"
+        candidate = out_dir / f"{stem}_HEVC_{i}{ext}"
         i += 1
     return candidate
 
 
 def build_command(ffmpeg: str, input_path: Path, output_path: Path,
                    level: Level, overwrite: bool = False) -> List[str]:
+    if level.movie:
+        # Copy all streams, then re-encode only the main video.
+        return [ffmpeg, "-y" if overwrite else "-n", "-i", str(input_path),
+                "-map", "0", "-c", "copy", "-c:v:0", "libx265",
+                "-crf", str(level.crf), "-preset", level.preset, str(output_path)]
     cmd = [ffmpeg, "-y" if overwrite else "-n", "-i", str(input_path),
            "-c:v", "libx265", "-crf", str(level.crf), "-preset", level.preset,
            "-tag:v", "hvc1"]

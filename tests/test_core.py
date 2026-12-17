@@ -61,6 +61,12 @@ class PureLogicTests(unittest.TestCase):
         self.assertIn("copy", cmd)
         self.assertNotIn("-b:a", cmd)
 
+    def test_movie_mode_keeps_all_tracks(self):
+        lvl = core.Level("1", "Recommended", 28, "medium", "copy", None, movie=True)
+        cmd = core.build_command("ffmpeg", Path("in.mkv"), Path("out.mkv"), lvl)
+        self.assertIn("-map", cmd)
+        self.assertNotIn("-c:a", cmd)
+
     def test_resolve_output_path_avoids_collision(self):
         with tempfile.TemporaryDirectory() as d:
             out_dir = Path(d)
