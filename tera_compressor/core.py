@@ -121,7 +121,8 @@ def resolve_output_path(input_path: Path, out_dir: Path) -> Path:
 def build_command(ffmpeg: str, input_path: Path, output_path: Path,
                    level: Level, overwrite: bool = False) -> List[str]:
     cmd = [ffmpeg, "-y" if overwrite else "-n", "-i", str(input_path),
-           "-c:v", "libx265", "-crf", str(level.crf), "-preset", level.preset]
+           "-c:v", "libx265", "-crf", str(level.crf), "-preset", level.preset,
+           "-tag:v", "hvc1"]
     if level.audio_codec == "copy":
         cmd += ["-c:a", "copy"]
     else:

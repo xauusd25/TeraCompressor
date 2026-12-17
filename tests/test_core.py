@@ -50,7 +50,7 @@ class PureLogicTests(unittest.TestCase):
         cmd = core.build_command("ffmpeg", Path("in.mp4"), Path("out.mp4"), core.LEVELS["1"])
         self.assertEqual(cmd, [
             "ffmpeg", "-n", "-i", "in.mp4",
-            "-c:v", "libx265", "-crf", "28", "-preset", "medium",
+            "-c:v", "libx265", "-crf", "28", "-preset", "medium", "-tag:v", "hvc1",
             "-c:a", "aac", "-b:a", "128k", "out.mp4",
         ])
 

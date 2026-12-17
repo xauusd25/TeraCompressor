@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 - 2026-12-17
+
+- Output is tagged `hvc1`, so Apple devices can play it.
+- Termux: videos now save to `~/storage/downloads/TeraVideo/`.
+
 ## 1.0.0 - 2026-12-15
 
 - Initial release.

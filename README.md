@@ -73,7 +73,7 @@ Ready to compress
   input   : /home/you/Movies/clip.mkv
   output  : /home/you/Downloads/TeraVideo/clip_HEVC.mp4
   level   : Recommended (CRF 28, preset medium, audio aac @ 128k)
-  command : ffmpeg -n -i ... -c:v libx265 -crf 28 -preset medium -c:a aac -b:a 128k ...
+  command : ffmpeg -n -i ... -c:v libx265 -crf 28 -preset medium -tag:v hvc1 -c:a aac -b:a 128k ...
 
 Start compressing? [Y/n]
   [##########--------------------]  34%
@@ -122,15 +122,17 @@ Omit `-l`/`--input` and `tera` falls back to the interactive prompts for whateve
 
 | # | Name | Command it runs |
 | --- | --- | --- |
-| 1 | Recommended | `ffmpeg -i in -c:v libx265 -crf 28 -preset medium -c:a aac -b:a 128k out.mp4` |
-| 2 | Minimal Compression | `ffmpeg -i in -c:v libx265 -crf 22 -preset fast -c:a aac -b:a 128k out.mp4` |
-| 3 | Max Compression | `ffmpeg -i in -c:v libx265 -crf 33 -preset slow -c:a aac -b:a 128k out.mp4` |
+| 1 | Recommended | `ffmpeg -i in -c:v libx265 -crf 28 -preset medium -tag:v hvc1 -c:a aac -b:a 128k out.mp4` |
+| 2 | Minimal Compression | `ffmpeg -i in -c:v libx265 -crf 22 -preset fast -tag:v hvc1 -c:a aac -b:a 128k out.mp4` |
+| 3 | Max Compression | `ffmpeg -i in -c:v libx265 -crf 33 -preset slow -tag:v hvc1 -c:a aac -b:a 128k out.mp4` |
 | 4 | Custom | `ffmpeg -i in -c:v libx265 -crf <N> -preset <name> -c:a <codec> [-b:a <rate>] out.mp4` |
 
 Lower CRF = bigger file, closer to the source. Higher CRF = smaller file, more visible quality
 loss. Slower presets squeeze out a better size-for-quality ratio at the cost of encode time.
 
 ## Output
+
+Video is tagged `hvc1`, so HEVC output also plays on iPhone, Mac and QuickTime.
 
 Files are written as `<name>_HEVC.mp4` in the chosen output directory (a `_2`, `_3`, ... suffix is
 added instead of overwriting an existing file of the same name). The original file is never
